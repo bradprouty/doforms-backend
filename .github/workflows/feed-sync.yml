@@ -31,7 +31,11 @@ jobs:
                  -H "Authorization: Bearer ${CRON_SECRET}" \
                  "https://doforms-backend.vercel.app/api/$ep"; then
               echo "FAILED: $ep"; fail=1
-            - name: Show binmaster error body
+                       fi
+            echo
+          done
+          exit $fail
+       - name: Show binmaster error body
         if: failure()
         env:
           CRON_SECRET: ${{ secrets.CRON_SECRET }}
@@ -39,7 +43,4 @@ jobs:
           curl -sS -m 90 -w "\nHTTP %{http_code}\n" \
             -H "Authorization: Bearer $CRON_SECRET" \
             https://doforms-backend.vercel.app/api/binmaster-sync | head -c 2000
-            fi
-            echo
-          done
-          exit $fail
+
