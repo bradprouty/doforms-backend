@@ -132,29 +132,48 @@ function dateKey(d) {
   return d.toISOString().slice(0, 10); // YYYY-MM-DD (UTC)
 }
 
-async function getAccessToken() {
+async function requestToken(resource) {
   const { BINCLOUD_CLIENT_ID, BINCLOUD_USERNAME, BINCLOUD_PASSWORD } = process.env;
-  if (!BINCLOUD_CLIENT_ID || !BINCLOUD_USERNAME || !BINCLOUD_PASSWORD) {
-    throw new Error("BINCLOUD_CLIENT_ID, BINCLOUD_USERNAME and BINCLOUD_PASSWORD must all be set");
-  }
-  const body = new URLSearchParams({
+  const params = {
     grant_type: "password",
-    resource: "resourceApi",
     client_id: BINCLOUD_CLIENT_ID,
     username: BINCLOUD_USERNAME,
     password: BINCLOUD_PASSWORD,
     client_secret: "",
-  });
+  };
+  if (resource) params.resource = resource; // null = leave it out entirely
   const resp = await fetch(TOKEN_URL, {
     method: "POST",
     headers: { "Content-Type": "application/x-www-form-urlencoded" },
-    body: body.toString(),
+    body: new URLSearchParams(params).toString(),
   });
   if (!resp.ok) {
-    throw new Error(`BinCloud token request failed: ${resp.status} ${await resp.text()}`);
+    throw new Error(`${resp.status} ${await resp.text()}`);
   }
   const data = await resp.json();
   return data.access_token;
+}
+
+async function getAccessToken() {
+  const { BINCLOUD_CLIENT_ID, BINCLOUD_USERNAME, BINCLOUD_PASSWORD, BINCLOUD_RESOURCE } = process.env;
+  if (!BINCLOUD_CLIENT_ID || !BINCLOUD_USERNAME || !BINCLOUD_PASSWORD) {
+    throw new Error("BINCLOUD_CLIENT_ID, BINCLOUD_USERNAME and BINCLOUD_PASSWORD must all be set");
+  }
+  const candidates = [];
+  if (BINCLOUD_RESOURCE) candidates.push(BINCLOUD_RESOURCE);
+  candidates.push(null); // no resource parameter
+  candidates.push("https://bincloud.binmaster.com/resourceapi");
+  const errors = [];
+  for (const resource of candidates) {
+    try {
+      const token = await requestToken(resource);
+      console.log(`BinCloud token OK using resource=${resource ?? "(none)"}`);
+      return token;
+    } catch (e) {
+      errors.push(`resource=${resource ?? "(none)"} -> ${e.message}`);
+    }
+  }
+  throw new Error(`BinCloud token request failed for every option: ${errors.join(" | ")}`);
 }
 
 async function fetchVesselReadingRange(token, accountId, startDt, endDt) {
